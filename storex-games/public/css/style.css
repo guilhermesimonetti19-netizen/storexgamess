@@ -3390,3 +3390,13 @@ tr:last-child td {
 .pcard.reveal.in{animation:rise .7s var(--ease) var(--d,0s) backwards}
 .rail-track .pcard.reveal.in{animation:none}
 .grid>.pcard:nth-child(4n+2){--d:.07s}.grid>.pcard:nth-child(4n+3){--d:.14s}.grid>.pcard:nth-child(4n+4){--d:.21s}
+/* cabeçalho compacto no celular: tudo na mesma linha */
+@media (max-width: 767px) {
+  .hdr-in { gap: 6px; }
+  .hdr-in .icon-btn { min-width: 40px; min-height: 40px; padding: 0 8px; }
+  .hdr-actions { gap: 6px; }
+  .logo { gap: 8px; min-width: 0; }
+  .logo img { width: 38px; height: 38px; }
+  .logo-txt b { font-size: 1.05rem; }
+  .logo-txt small { font-size: 0.7rem; }
+}
