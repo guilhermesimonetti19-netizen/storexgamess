@@ -1161,6 +1161,7 @@ const BANNERS = [
   ["/assets/banner-assinaturas.webp", "/categoria/packs-assinaturas", "Assinaturas: YouTube Premium, Netflix, HBO Max, ChatGPT, Paramount+, Prime Video e Gemini."],
   ["/assets/banner-gta6.webp", "/categoria/jogos-videogames", "GTA VI para Xbox Series X|S a partir de R$ 49,99."],
   ["/assets/banner-cursos.webp", "/categoria/packs-assinaturas", "Cursos famosos: marketing digital, vendas e finanças, com acesso imediato."],
+  ["/assets/banner-conta-primaria.webp", "/categoria/jogos-videogames", "Conta primária Xbox: é só entrar e jogar, sem método e sem complicação. Chame a gente no WhatsApp."],
 ];
 function bannerCarousel() {
   const slides = BANNERS.map(([src, href, alt], i) =>
