@@ -41,7 +41,7 @@ export function priceBlock(p) {
     p.promo_active_cents
       ? [
           h("s", {}, money(p.price_cents)),
-          h("strong", {}, money(p.promo_active_cents)),
+          h("strong", { class: "promo" }, money(p.promo_active_cents)),
         ]
       : h("strong", {}, money(p.price_cents)),
   );
@@ -327,7 +327,7 @@ async function strip(title, eyebrow, query, link) {
     if (!r.items.length) return null;
     return h(
       "section",
-      { class: "section wrap" },
+      { class: "section wrap reveal" },
       secHead(
         eyebrow,
         title,
@@ -403,13 +403,7 @@ export async function home() {
   const frame = h(
     "div",
     { class: "frame" },
-    h("img", {
-      src: "/assets/banner.webp",
-      alt: "StoreX Games: o mascote dado em um trono de terno roxo, com controle e dinheiro. Jogos, assinaturas e serviços digitais.",
-      width: 900,
-      height: 535,
-      fetchpriority: "high",
-    }),
+    bannerCarousel(),
   );
   const chip = (cls, ic, t) =>
     h(
@@ -662,7 +656,8 @@ export async function home() {
   tilt(frame);
   parallax(stage);
   initCategoryCarousel($(".tiles"));
-  const [b, f, n] = await Promise.all([
+  const [pr, b, f, n] = await Promise.all([
+    on("sec_promo") ? strip("Promoções", "Ofertas por tempo limitado", "promo=1", "/produtos?promo=1") : null,
     on("sec_bestseller")
       ? strip(
           "Mais vendidos",
@@ -685,7 +680,7 @@ export async function home() {
   ]);
   const sx = $("#strips");
   if (sx) {
-    sx.append(...[b, f, n].filter(Boolean));
+    sx.append(...[pr, b, f, n].filter(Boolean));
     observeReveal(sx);
   }
 }
@@ -1161,6 +1156,61 @@ export async function catalog(categorySlug) {
   }
 }
 
+const BANNERS = [
+  ["/assets/banner.webp", "/produtos", "StoreX Games: o mascote em um trono de terno roxo, com controle e dinheiro. Jogos, assinaturas e serviços digitais."],
+  ["/assets/banner-assinaturas.webp", "/categoria/packs-assinaturas", "Assinaturas: YouTube Premium, Netflix, HBO Max, ChatGPT, Paramount+, Prime Video e Gemini."],
+  ["/assets/banner-gta6.webp", "/categoria/jogos-videogames", "GTA VI para Xbox Series X|S a partir de R$ 49,99."],
+  ["/assets/banner-cursos.webp", "/categoria/packs-assinaturas", "Cursos famosos: marketing digital, vendas e finanças, com acesso imediato."],
+];
+function bannerCarousel() {
+  const slides = BANNERS.map(([src, href, alt], i) =>
+    a(href, { class: "bn-slide" + (i ? "" : " on"), tabindex: i ? "-1" : null, "aria-hidden": i ? "true" : null },
+      h("img", { src, alt, width: 1000, height: 549, decoding: "async", fetchpriority: i ? null : "high" })));
+  const box = h("div", { class: "bn" }, slides);
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    let cur = 0, paused = false;
+    for (const [ev, v] of [["pointerenter", true], ["pointerleave", false], ["focusin", true], ["focusout", false]])
+      box.addEventListener(ev, () => (paused = v));
+    const t = setInterval(() => {
+      if (!box.isConnected) return clearInterval(t);
+      if (paused || document.hidden) return;
+      slides[cur].classList.remove("on"); slides[cur].setAttribute("aria-hidden", "true"); slides[cur].tabIndex = -1;
+      cur = (cur + 1) % slides.length;
+      slides[cur].classList.add("on"); slides[cur].removeAttribute("aria-hidden"); slides[cur].tabIndex = 0;
+    }, 4000);
+  }
+  return box;
+}
+// Descrição recolhida (~7 linhas) com "Ver mais / Ver menos"; o botão só aparece se houver o que expandir.
+function collapsible(text) {
+  const box = h("div", { class: "clamp" }, text.split("\n").filter(Boolean).map((t) => h("p", {}, t)));
+  const btn = h("button", { class: "link", type: "button", hidden: true, "aria-expanded": "false",
+    onclick: () => { const o = box.classList.toggle("open"); btn.textContent = o ? "Ver menos" : "Ver mais"; btn.setAttribute("aria-expanded", String(o)); } }, "Ver mais");
+  requestAnimationFrame(() => { btn.hidden = box.scrollHeight <= box.clientHeight + 2; });
+  return h("div", {}, box, btn);
+}
+// "Leve também" compacto (linha: miniatura, nome, selo de desconto, preço, botão +).
+function upsellRow(p) {
+  const max = Math.min(p.max_per_order || 1, p.track_stock ? p.stock || 0 : 10), pct = off(p);
+  return h("div", { class: "up-row" },
+    imgOrPlaceholder(p.image_url, "", "thumb sm"),
+    h("div", { class: "up-info" }, a("/produto/" + p.slug, {}, p.name), pct > 0 && h("span", { class: "bdg bdg-off" }, pct + "% OFF"), priceBlock(p)),
+    h("button", { class: "btn btn-sm btn-primary", type: "button", "aria-label": "Adicionar " + p.name, onclick: () => { addToCart(p.id, 1, max); setTimeout(cart, 200); } }, icon("plus", { size: 18 })));
+}
+// "Você também pode gostar": 4 produtos aleatórios (exceto o atual) no fim da página do produto.
+async function youMayLike(p) {
+  const root = $(".pdp");
+  if (!root) return;
+  try {
+    const r = await api("/api/products?pageSize=48&available=1", { auth: false });
+    const pool = r.items.filter((x) => x.id !== p.id);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const pick = pool.slice(0, 4);
+    if (!pick.length || !root.isConnected) return;
+    const s = h("section", { class: "more-like" }, h("h2", {}, "Você também pode gostar"), h("div", { class: "grid" }, pick.map(productCard)));
+    root.append(s); observeReveal(s);
+  } catch { /* opcional */ }
+}
 export async function product(slug) {
   mount(loading());
   try {
@@ -1309,10 +1359,7 @@ export async function product(slug) {
               "section",
               {},
               h("h2", {}, "Descrição"),
-              p.long_description
-                .split("\n")
-                .filter(Boolean)
-                .map((t) => h("p", {}, t)),
+              collapsible(p.long_description),
             ),
           p.specific_terms &&
             h(
@@ -1324,6 +1371,7 @@ export async function product(slug) {
         ),
       ),
     );
+  youMayLike(p);
   } catch (e) {
     setPage("Produto não encontrado", { noindex: true });
     mount(
@@ -1397,13 +1445,7 @@ export async function cart() {
     const more = up.items
       .filter((p) => !byId.has(p.id) && p.in_stock !== false)
       .slice(0, 4)
-      .map((p) => {
-        const c = productCard(p);
-        c.querySelector(".pc-add")?.addEventListener("click", () =>
-          setTimeout(cart, 400),
-        );
-        return c;
-      });
+      .map(upsellRow);
     let cp = 0;
     const totalEl = h("strong", {}, money(total));
     const cpMsg = h("p", { class: "note", "aria-live": "polite" });
@@ -1546,7 +1588,7 @@ export async function cart() {
             "section",
             { class: "upsell" },
             h("h2", {}, "Leve também"),
-            h("div", { class: "grid" }, more),
+            h("div", { class: "up-list" }, more),
           ),
         h(
           "div",

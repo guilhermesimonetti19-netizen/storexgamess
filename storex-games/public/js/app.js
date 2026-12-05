@@ -13,8 +13,21 @@ function layout() {
   const upd = () => { const n = cartCount(); count.textContent = n || ''; count.hidden = !n; sr.textContent = `${n} item(ns) no carrinho`; if (n) { count.classList.remove('bump'); void count.offsetWidth; count.classList.add('bump'); } }; upd(); window.addEventListener('cart', upd);
   const links = [['/produtos', 'Catálogo', 'gamepad'], ['/categoria/jogos-videogames', 'Xbox', 'dice'], ['/categoria/jogos-pc-steam', 'PC / Steam', 'monitor'], ['/categoria/packs-assinaturas', 'Packs e assinaturas', 'gift']];
   const nav = h('nav', { id: 'nav', class: 'nav', 'aria-label': 'Principal' }, links.map(([href, t, ic]) => a(href, {}, icon(ic, { size: 18 }), h('span', {}, t))));
-  const acctLabel = h('span', { class: 'lbl' }); const acct = a('/entrar', { class: 'icon-btn', 'aria-label': 'Minha conta' }, icon('user', { size: 22 }), acctLabel);
-  const setAcct = () => { acct.href = isLoggedIn() ? '/conta' : '/entrar'; acctLabel.textContent = isLoggedIn() ? 'Minha conta' : 'Entrar'; }; setAcct(); onAuth(setAcct);
+  const acctLabel = h('span', { class: 'lbl' }); const dot = h('span', { class: 'notif-dot', hidden: true, 'aria-hidden': 'true' }); const acct = a('/entrar', { class: 'icon-btn', 'aria-label': 'Minha conta' }, icon('user', { size: 22 }), acctLabel, dot);
+  const setAcct = () => { acct.href = isLoggedIn() ? '/conta' : '/entrar'; acctLabel.textContent = isLoggedIn() ? 'Minha conta' : 'Entrar'; }; setAcct(); let isAdm = null;
+  const refreshDot = async () => {
+    if (!isLoggedIn()) { dot.hidden = true; return; }
+    if (isAdm === false) return;
+    try {
+      if (isAdm === null) isAdm = (await api('/api/me')).isAdmin;
+      if (!isAdm) { dot.hidden = true; return; }
+      const r = await api('/api/admin/orders/unseen'); dot.hidden = !r.count;
+      acct.setAttribute('aria-label', r.count ? 'Minha conta (novas vendas)' : 'Minha conta');
+    } catch { /* tenta de novo na próxima */ }
+  };
+  onAuth(() => { setAcct(); isAdm = null; refreshDot(); });
+  window.addEventListener('route', refreshDot); window.addEventListener('adm-seen', () => { dot.hidden = true; });
+  setInterval(() => { if (!document.hidden) refreshDot(); }, 60000); refreshDot();
   const burger = h('button', { class: 'icon-btn burger', type: 'button', 'aria-label': 'Abrir menu', 'aria-expanded': 'false', 'aria-controls': 'nav', onclick: e => { const o = nav.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(o)); document.body.classList.toggle('nav-open', o); } }, icon('menu', { size: 24 }));
   const ticker = items => h('ul', { class: 'ticker-track' }, items.map(([ic, t]) => h('li', {}, icon(ic, { size: 16 }), t)));
   const tk = [['shield', 'Checkout seguro InfinitePay'], ['shield', 'Entrega automática'], ['lock', 'Instruções liberadas após a confirmação do pagamento'], ['headset', 'Suporte direto no WhatsApp']];

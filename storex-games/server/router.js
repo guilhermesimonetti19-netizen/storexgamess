@@ -130,6 +130,7 @@ async function listProducts(ctx, _p, url) {
   if (q.get("new") === "1") f.is_new = "eq.true";
   if (q.get("upsell") === "1") f.is_upsell = "eq.true";
   if (q.get("bestseller") === "1") f.is_bestseller = "eq.true";
+  if (q.get("promo") === "1") f.promo_active_cents = "not.is.null";
   const page = Math.max(
       1,
       int(q.get("page") || 1, "page", { min: 1, max: 1000 }),
@@ -693,6 +694,7 @@ export function createApp({
     if (term) f.name = `ilike.*${term}*`;
     if (q.get("active") === "1") f.is_active = "eq.true";
     if (q.get("active") === "0") f.is_active = "eq.false";
+    if (q.get("promo") === "1") f.promo_price_cents = "not.is.null";
     const page = Math.max(1, Number(q.get("page")) || 1);
     const { rows, count } = await db.select("products", {
       filters: f,
@@ -701,7 +703,7 @@ export function createApp({
       offset: (page - 1) * 20,
       count: true,
       select:
-        "id,slug,name,platform,price_cents,promo_price_cents,is_active,is_featured,track_stock,stock,category_id",
+        "id,slug,name,platform,price_cents,promo_price_cents,promo_starts_at,promo_ends_at,is_active,is_featured,track_stock,stock,category_id",
     });
     return json({ items: rows, total: count ?? rows.length, page });
   });
@@ -985,6 +987,15 @@ export function createApp({
     });
     return json({ items: rows, total: count ?? rows.length, page });
   });
+    adm("GET", "/orders/unseen", async () => {
+    const s = await loadSettings(db, ["admin_orders_seen_at"]);
+    const { count } = await db.select("orders", { filters: { payment_status: "eq.paid", is_test: "eq.false", paid_at: "gt." + (s.admin_orders_seen_at || "1970-01-01T00:00:00.000Z") }, select: "id", limit: 1, count: true });
+    return json({ count: count ?? 0 });
+  });
+  adm("POST", "/orders/seen", async () => {
+    await db.upsert("store_settings", [{ key: "admin_orders_seen_at", value: now().toISOString(), updated_at: now().toISOString() }], "key");
+    return json({ ok: true });
+  });
   adm("GET", "/orders/export.csv", async (ctx, _p, url) => {
     const from = isoDate(
         url.searchParams.get("from") ||
@@ -1228,8 +1239,10 @@ export function createApp({
     if (!/^[A-Z0-9]{3,20}$/.test(code))
       throw bad("Código: 3 a 20 letras/números, sem espaços.");
     const percent = int(b.percent, "Desconto", { min: 1, max: 90, required: true });
+    const expires_at = b.expires_at ? isoDate(b.expires_at, "Validade") : null;
+    if (expires_at && Date.parse(expires_at) <= now().getTime()) throw bad("A validade deve ser futura.");
     try {
-      await db.insert("coupons", [{ code, percent }]);
+      await db.insert("coupons", [{ code, percent, expires_at }]);
     } catch (e) {
       if (e.code === "23505")
         throw new HttpError(409, "conflict", "Esse cupom já existe.");

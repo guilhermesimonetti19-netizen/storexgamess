@@ -32,17 +32,8 @@ export async function couponFor(ctx, user, raw) {
     limit: 1,
   });
   if (!cr[0]) throw new HttpError(422, "coupon", "Cupom inválido.");
-  const { rows } = await ctx.db.select("orders", {
-    filters: { user_id: "eq." + user.id, payment_status: "in.(paid,pending)" },
-    select: "payment_status,coupon_code",
-    limit: 100,
-  });
-  if (rows.some((o) => o.payment_status === "paid" || o.coupon_code))
-    throw new HttpError(
-      409,
-      "coupon",
-      "O cupom vale apenas na primeira compra.",
-    );
+  if (cr[0].expires_at && Date.parse(cr[0].expires_at) <= ctx.now().getTime())
+    throw new HttpError(422, "coupon", "Cupom expirado.");
   return { code: cr[0].code, percent: cr[0].percent };
 }
 function spreadDiscount(items, discount) {

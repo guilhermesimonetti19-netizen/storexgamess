@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { isLoggedIn } from './auth.js';
 import { FAQ, STEPS } from './shop.js';
 
-const NAV = [['/admin', 'Dashboard', 'bolt'], ['/admin/analytics', 'Analytics', 'eye'], ['/admin/produtos', 'Produtos', 'package'], ['/admin/mais-vendidos', 'Mais vendidos', 'star'], ['/admin/pedidos', 'Pedidos', 'receipt'], ['/admin/relatorios', 'Relatórios', 'tag'], ['/admin/cupons', 'Cupons', 'tag'],  ['/admin/afiliados', 'Afiliados', 'user'], ['/admin/configuracoes', 'Configurações', 'key'], ['/admin/auditoria', 'Auditoria', 'clock']];
+const NAV = [['/admin', 'Dashboard', 'bolt'], ['/admin/analytics', 'Analytics', 'eye'], ['/admin/produtos', 'Produtos', 'package'], ['/admin/mais-vendidos', 'Mais vendidos', 'star'], ['/admin/pedidos', 'Pedidos', 'receipt'], ['/admin/relatorios', 'Relatórios', 'tag'], ['/admin/cupons', 'Cupons', 'tag'], ['/admin/promocoes', 'Promoções', 'tag'],  ['/admin/afiliados', 'Afiliados', 'user'], ['/admin/configuracoes', 'Configurações', 'key'], ['/admin/auditoria', 'Auditoria', 'clock']];
 const shell = (path, ...content) => mount(h('div', { class: 'wrap page admin' }, h('nav', { class: 'admin-nav', 'aria-label': 'Administração' }, NAV.map(([p, t, ic]) => a(p, { 'aria-current': (p === '/admin' ? path === p : path.startsWith(p)) ? 'page' : null }, icon(ic, { size: 18 }), t))), h('section', { class: 'admin-main' }, content)));
 const tbl = (cols, rows) => rows.length ? h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, cols.map(c => h('th', { scope: 'col' }, c)))), h('tbody', {}, rows))) : empty('Nenhum registro.');
 const pager = (r, fn) => h('nav', { class: 'pager' }, r.page > 1 && h('button', { class: 'btn', onclick: () => fn(r.page - 1) }, '←'), h('span', {}, `Página ${r.page} • ${r.total} registro(s)`), r.page * (r.pageSize || 20) < r.total && h('button', { class: 'btn', onclick: () => fn(r.page + 1) }, '→'));
@@ -25,6 +25,7 @@ export async function admin(path) {
   if ((m = path.match(/^\/admin\/pedidos\/([0-9a-f-]{36})$/))) return orderDetail(path, m[1]);
   if (path === '/admin/relatorios') return reports(path);
   if (path === '/admin/cupons') return couponsPage(path);
+  if (path === '/admin/promocoes') return promosPage(path);
   if (path === '/admin/afiliados') return affiliatesPage(path);
   if (path === '/admin/configuracoes') return settingsPage(path);
   if (path === '/admin/auditoria') return auditPage(path);
@@ -314,6 +315,7 @@ async function bestsellersPage(path) {
 }
 
 async function orders(path) {
+  api('/api/admin/orders/seen', { method: 'POST' }).then(() => window.dispatchEvent(new Event('adm-seen'))).catch(() => {});
   const qs = new URLSearchParams(location.search); const out = h('div', {}, loading());
   const sel = (name, opts) => h('select', { name, 'aria-label': name }, h('option', { value: '' }, 'Todos'), opts.map(k => h('option', { value: k, selected: qs.get(name) === k }, STATUS[k] || k)));
   const f = h('form', { class: 'filters', onsubmit: e => { e.preventDefault(); const p = new URLSearchParams(new FormData(f)); [...p].forEach(([k, v]) => !v && p.delete(k)); go('/admin/pedidos' + (p.toString() ? '?' + p : '')); } }, h('div', { class: 'field' }, h('label', {}, 'Pedido'), h('input', { name: 'ref', value: qs.get('ref') || '' })), h('div', { class: 'field' }, h('label', {}, 'Pagamento'), sel('payment_status', ['pending', 'paid', 'failed', 'cancelled', 'expired', 'refunded'])), h('div', { class: 'field' }, h('label', {}, 'Entrega'), sel('delivery_status', ['pending', 'delivered', 'needs_review'])), h('button', { class: 'btn btn-primary', type: 'submit' }, 'Filtrar'));
@@ -348,12 +350,12 @@ async function reports(path) {
 // ---------- Cupons ----------
 async function couponsPage(path) {
   const out = h('div', {}, loading()); shell(path, h('h1', {}, 'Cupons'), out);
-  const code = h('input', { type: 'text', maxlength: 20, placeholder: 'EX: BEMVINDO' }), pc = h('input', { type: 'number', min: 1, max: 90, value: 5 });
+  const code = h('input', { type: 'text', maxlength: 20, placeholder: 'EX: BEMVINDO' }), pc = h('input', { type: 'number', min: 1, max: 90, value: 5 }), exp = h('input', { type: 'datetime-local' });
   async function load() { try {
     const rows = await api('/api/admin/coupons');
     out.replaceChildren(
-      h('form', { class: 'form card', onsubmit: async e => { e.preventDefault(); try { await api('/api/admin/coupons', { method: 'POST', body: { code: code.value, percent: Number(pc.value) } }); code.value = ''; load(); } catch (er) { toast(er.message, 'err'); } } }, field('Código do cupom', code, 'Só letras e números.'), field('Desconto (%)', pc), h('button', { class: 'btn btn-primary', type: 'submit' }, 'Adicionar cupom')),
-      tbl(['Código', 'Desconto', ''], rows.map(c => h('tr', {}, h('td', {}, c.code), h('td', {}, c.percent + '%'), h('td', {}, h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => { if (!confirm('Excluir o cupom ' + c.code + '?')) return; try { await api('/api/admin/coupons/' + c.code, { method: 'DELETE' }); load(); } catch (er) { toast(er.message, 'err'); } } }, 'Excluir'))))));
+      h('form', { class: 'form card', onsubmit: async e => { e.preventDefault(); try { await api('/api/admin/coupons', { method: 'POST', body: { code: code.value, percent: Number(pc.value), expires_at: exp.value ? new Date(exp.value).toISOString() : null } }); code.value = ''; load(); } catch (er) { toast(er.message, 'err'); } } }, field('Código do cupom', code, 'Só letras e números.'), field('Desconto (%)', pc), field('Válido até (opcional)', exp, 'Vazio = sem prazo.'), h('button', { class: 'btn btn-primary', type: 'submit' }, 'Adicionar cupom')),
+      tbl(['Código', 'Desconto', 'Validade', ''], rows.map(c => h('tr', {}, h('td', {}, c.code), h('td', {}, c.percent + '%'), h('td', {}, c.expires_at ? fmtDate(c.expires_at) + (Date.parse(c.expires_at) < Date.now() ? ' (expirado)' : '') : 'Sem prazo'), h('td', {}, h('button', { class: 'btn btn-danger', type: 'button', onclick: async () => { if (!confirm('Excluir o cupom ' + c.code + '?')) return; try { await api('/api/admin/coupons/' + c.code, { method: 'DELETE' }); load(); } catch (er) { toast(er.message, 'err'); } } }, 'Excluir'))))));
   } catch (er) { out.replaceChildren(errorBox(er.message, load)); } }
   load();
 }
@@ -384,6 +386,37 @@ async function affiliatesPage(path) {
   shell(path, h('h1', {}, 'Afiliados'), form, h('div', { class: 'row' }, btns), out); load();
 }
 
+// ---------- Promoções ----------
+async function promosPage(path) {
+  const out = h('div', {}, loading()), box = h('div'), res = h('div'), q = h('input', { type: 'search', placeholder: 'Buscar produto para promover', 'aria-label': 'Buscar produto' });
+  const toIso = v => new Date(v).toISOString(), local = iso => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  const st = p => { const n = Date.now(); return p.promo_ends_at && Date.parse(p.promo_ends_at) <= n ? 'Expirada' : p.promo_starts_at && Date.parse(p.promo_starts_at) > n ? 'Agendada' : 'Ativa'; };
+  shell(path, h('h1', {}, 'Promoções'), h('p', { class: 'note' }, 'O preço promocional aparece em amarelo na loja até a data final e depois volta ao normal sozinho.'), box,
+    h('h2', {}, 'Nova promoção'), h('form', { class: 'row', onsubmit: e => { e.preventDefault(); search(); } }, q, h('button', { class: 'btn', type: 'submit' }, 'Buscar')), res, h('h2', {}, 'Promoções cadastradas'), out);
+  function edit(p) {
+    const price = h('input', { type: 'number', step: '0.01', min: '0.01', required: true, value: p.promo_price_cents ? (p.promo_price_cents / 100).toFixed(2) : '' });
+    const end = h('input', { type: 'datetime-local', required: true, value: p.promo_ends_at ? local(p.promo_ends_at) : '' });
+    const start = h('input', { type: 'datetime-local', value: p.promo_starts_at ? local(p.promo_starts_at) : '' });
+    box.replaceChildren(h('form', { class: 'form card', onsubmit: async e => {
+      e.preventDefault(); const c = Math.round(Number(price.value) * 100);
+      if (c >= p.price_cents) return toast('A promoção deve ser menor que o preço normal (' + money(p.price_cents) + ').', 'err');
+      if (Date.parse(toIso(end.value)) <= Date.now()) return toast('A data final deve ser futura.', 'err');
+      try { await api('/api/admin/products/' + p.id, { method: 'PATCH', body: { promo_price_cents: c, promo_starts_at: start.value ? toIso(start.value) : null, promo_ends_at: toIso(end.value) } }); toast('Promoção salva.'); box.replaceChildren(); res.replaceChildren(); load(); } catch (er) { toast(er.message, 'err'); }
+    } }, h('h3', {}, p.name + ' (preço normal ' + money(p.price_cents) + ')'), field('Preço promocional (R$)', price), field('Início (opcional)', start, 'Vazio = começa agora.'), field('Termina em', end),
+      h('div', { class: 'row' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Salvar promoção'), h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => box.replaceChildren() }, 'Cancelar'))));
+  }
+  async function search() { try { const r = await api('/api/admin/products?page=1&q=' + encodeURIComponent(q.value)); res.replaceChildren(r.items.length ? h('ul', {}, r.items.slice(0, 10).map(p => h('li', { class: 'row' }, h('span', {}, p.name + ' · ' + money(p.price_cents)), h('button', { class: 'btn btn-sm', type: 'button', onclick: () => edit(p) }, 'Promover')))) : empty('Nenhum produto encontrado.')); } catch (e) { res.replaceChildren(errorBox(e.message)); } }
+  async function load(pg = 1) {
+    try {
+      const r = await api('/api/admin/products?promo=1&page=' + pg);
+      out.replaceChildren(tbl(['Produto', 'Normal', 'Promoção', 'Até', 'Status', ''], r.items.map(p => h('tr', {}, h('td', {}, p.name), h('td', {}, money(p.price_cents)), h('td', {}, money(p.promo_price_cents)), h('td', {}, p.promo_ends_at ? fmtDate(p.promo_ends_at) : 'Sem prazo'), h('td', {}, st(p)),
+        h('td', {}, h('div', { class: 'row' }, h('button', { class: 'btn btn-sm', type: 'button', onclick: () => edit(p) }, 'Editar'),
+          h('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: async () => { if (!confirm('Encerrar a promoção de ' + p.name + '?')) return; try { await api('/api/admin/products/' + p.id, { method: 'PATCH', body: { promo_price_cents: null, promo_starts_at: null, promo_ends_at: null } }); load(pg); } catch (er) { toast(er.message, 'err'); } } }, 'Encerrar')))))), pager({ ...r, pageSize: 20 }, load));
+    } catch (e) { out.replaceChildren(errorBox(e.message, () => load(pg))); }
+  }
+  load();
+}
+
 async function settingsPage(path) {
   const out = h('div', {}, loading()); shell(path, h('h1', {}, 'Configurações'), out);
   try {
@@ -409,11 +442,11 @@ async function settingsPage(path) {
       ticker_text: ta('ticker_text', 4, 600, 'Checkout seguro InfinitePay\nEntrega automática\nInstruções liberadas após a confirmação do pagamento\nSuporte direto no WhatsApp'),
       faq_text: ta('faq_text', 12, 3500, FAQ.map(([q, r]) => q + ' ## ' + r).join('\n')), steps_text: ta('steps_text', 5, 1200, STEPS.map(([, t, d]) => t + ' ## ' + d).join('\n')),
       legal_text: ta('legal_text', 3, 800), popup_title: i('popup_title', { maxlength: 80 }), popup_text: i('popup_text', { maxlength: 200 }), popup_code: i('popup_code', { maxlength: 20, placeholder: 'Deve ser um cupom ativo' }) };
-    const sec = Object.fromEntries(['sec_bestseller', 'sec_featured', 'sec_new', 'sec_how', 'sec_faq', 'popup_enabled'].map(k => [k, h('input', { type: 'checkbox', checked: s[k] !== '0' })]));
+    const sec = Object.fromEntries(['sec_promo', 'sec_bestseller', 'sec_featured', 'sec_new', 'sec_how', 'sec_faq', 'popup_enabled'].map(k => [k, h('input', { type: 'checkbox', checked: s[k] !== '0' })]));
     const form = h('form', { class: 'form card', onsubmit: async ev => { ev.preventDefault(); try { await api('/api/admin/settings', { method: 'PUT', body: { ...Object.fromEntries(Object.entries(e).map(([k, v]) => [k, v.value])), combo_enabled: cb.en.checked ? '1' : '0', combo_qty: cb.qty.value, combo_unit_cents: c100(cb.unit.value), combo_price_cents: c100(cb.price.value), combos_json: JSON.stringify(extra), ...Object.fromEntries(Object.entries(tx).map(([k, v]) => [k, v.value])), ...Object.fromEntries(Object.entries(sec).map(([k, v]) => [k, v.checked ? '1' : '0'])) } }); toast('Configurações salvas.'); } catch (er) { toast(er.message, 'err'); } } }, field('Nome da loja', e.store_name), field('WhatsApp oficial (só dígitos, com DDI)', e.whatsapp_number, 'Ex.: 5511999999999'), field('Mensagem inicial do WhatsApp', e.whatsapp_message, 'Use {pedido} onde o código do pedido deve entrar.'), field('Texto de suporte (rodapé)', e.support_text), field('Instagram (URL https)', e.instagram_url), field('Alerta: pedido pendente após (horas)', e.alert_pending_hours), field('Alerta: estoque baixo até (unidades)', e.alert_low_stock),
       h('h2', {}, 'Textos da página inicial'), field('Selo acima do título', tx.hero_eyebrow, 'Vazio = texto padrão.'), field('Título', tx.hero_title), field('Parte colorida do título', tx.hero_title_grad), field('Subtítulo', tx.hero_lead),
       field('Faixa de avisos do topo (um por linha)', tx.ticker_text), field('Passos do "Como comprar" (formato: Título ## Descrição, um por linha, ideal 4)', tx.steps_text), field('Perguntas frequentes (formato: Pergunta ## Resposta, uma por linha)', tx.faq_text), field('Texto legal do rodapé', tx.legal_text),
-      h('h2', {}, 'Seções da página inicial'), h('label', { class: 'check' }, sec.sec_bestseller, ' Mais vendidos'), h('label', { class: 'check' }, sec.sec_featured, ' Em destaque'), h('label', { class: 'check' }, sec.sec_new, ' Novidades'), h('label', { class: 'check' }, sec.sec_how, ' Como comprar'), h('label', { class: 'check' }, sec.sec_faq, ' Perguntas frequentes'),
+      h('h2', {}, 'Seções da página inicial'), h('label', { class: 'check' }, sec.sec_promo, ' Promoções'), h('label', { class: 'check' }, sec.sec_bestseller, ' Mais vendidos'), h('label', { class: 'check' }, sec.sec_featured, ' Em destaque'), h('label', { class: 'check' }, sec.sec_new, ' Novidades'), h('label', { class: 'check' }, sec.sec_how, ' Como comprar'), h('label', { class: 'check' }, sec.sec_faq, ' Perguntas frequentes'),
       h('h2', {}, 'Pop-up de cupom'), h('label', { class: 'check' }, sec.popup_enabled, ' Pop-up ativo'), field('Código do cupom', tx.popup_code, 'Crie o cupom antes em Cupons. O pop-up só aparece com código preenchido.'), field('Título', tx.popup_title), field('Texto', tx.popup_text),
       h('h2', {}, 'Combo promocional'), h('label', { class: 'check' }, cb.en, ' Combo ativo'), field('Quantidade do combo', cb.qty), field('Preço unitário que entra no combo (R$)', cb.unit, 'Vale para qualquer produto cujo preço final (inclusive em promoção) seja exatamente este valor; pode misturar.'), field('Preço do combo (R$)', cb.price, 'Deve ser menor que quantidade × preço unitário.'),
       h('h3', {}, 'Combos adicionais'), exBox, addEx,
