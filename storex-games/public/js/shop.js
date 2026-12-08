@@ -41,7 +41,7 @@ export function priceBlock(p) {
     p.promo_active_cents
       ? [
           h("s", {}, money(p.price_cents)),
-          h("strong", { class: "promo" }, money(p.promo_active_cents)),
+          h("strong", p.promo_ends_at ? { class: "promo" } : {}, money(p.promo_active_cents)),
         ]
       : h("strong", {}, money(p.price_cents)),
   );
@@ -50,6 +50,29 @@ const off = (p) =>
   p.promo_active_cents
     ? Math.round((1 - p.promo_active_cents / p.price_cents) * 100)
     : 0;
+const fmtLeft = (ms) => {
+  const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), p = (n) => String(n).padStart(2, "0");
+  const hh = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d > 0 ? `${d}d ${p(hh)}h` : `${p(hh)}:${p(m)}:${p(s % 60)}`;
+};
+let timerId;
+function tickTimers() {
+  const now = Date.now();
+  document.querySelectorAll("[data-end]").forEach((e) => {
+    const ms = Date.parse(e.dataset.end) - now;
+    if (ms <= 0) e.closest(".pc-timer")?.remove();
+    else e.textContent = fmtLeft(ms);
+  });
+}
+const promoTimer = (iso) => {
+  timerId ||= setInterval(tickTimers, 1000);
+  return h(
+    "span",
+    { class: "pc-timer", title: "Promoção por tempo limitado" },
+    icon("clock", { size: 12 }),
+    h("span", { "data-end": iso }, fmtLeft(Math.max(0, Date.parse(iso) - Date.now()))),
+  );
+};
 export const productCard = (p) => {
   const canBuy = p.in_stock !== false;
   const max = Math.min(p.max_per_order || 1, p.track_stock ? p.stock || 0 : 10);
@@ -70,6 +93,7 @@ export const productCard = (p) => {
           p.is_new && h("span", { class: "bdg bdg-new" }, "Novo"),
           !canBuy && h("span", { class: "bdg bdg-out" }, "Indisponível"),
         ),
+        p.promo_active_cents && p.promo_ends_at && promoTimer(p.promo_ends_at),
       ),
       h(
         "div",
@@ -1165,21 +1189,39 @@ const BANNERS = [
 ];
 function bannerCarousel() {
   const slides = BANNERS.map(([src, href, alt], i) =>
-    a(href, { class: "bn-slide" + (i ? "" : " on"), tabindex: i ? "-1" : null, "aria-hidden": i ? "true" : null },
-      h("img", { src, alt, width: 1000, height: 549, decoding: "async", fetchpriority: i ? null : "high" })));
-  const box = h("div", { class: "bn" }, slides);
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    let cur = 0, paused = false;
-    for (const [ev, v] of [["pointerenter", true], ["pointerleave", false], ["focusin", true], ["focusout", false]])
-      box.addEventListener(ev, () => (paused = v));
-    const t = setInterval(() => {
-      if (!box.isConnected) return clearInterval(t);
-      if (paused || document.hidden) return;
-      slides[cur].classList.remove("on"); slides[cur].setAttribute("aria-hidden", "true"); slides[cur].tabIndex = -1;
-      cur = (cur + 1) % slides.length;
-      slides[cur].classList.add("on"); slides[cur].removeAttribute("aria-hidden"); slides[cur].tabIndex = 0;
-    }, 4000);
-  }
+      a(href, { class: "bn-slide" + (i ? "" : " on"), draggable: "false", tabindex: i ? "-1" : null, "aria-hidden": i ? "true" : null },
+      h("img", { src, alt, width: 1000, height: 549, decoding: "async", draggable: "false", fetchpriority: i ? null : "high" })));
+  let cur = 0, paused = false, timer, moved = false, x0 = null;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const show = (n) => {
+    slides[cur].classList.remove("on"); slides[cur].setAttribute("aria-hidden", "true"); slides[cur].tabIndex = -1;
+    cur = (n + slides.length) % slides.length;
+    slides[cur].classList.add("on"); slides[cur].removeAttribute("aria-hidden"); slides[cur].tabIndex = 0;
+  };
+  const restart = () => {
+    clearInterval(timer);
+    if (reduced) return;
+    timer = setInterval(() => {
+      if (!box.isConnected) return clearInterval(timer);
+      if (!paused && !document.hidden) show(cur + 1);
+    }, 3000);
+  };
+  const arrow = (d, ic, label) =>
+    h("button", { class: "bn-arrow " + (d < 0 ? "prev" : "next"), type: "button", "aria-label": label,
+      onclick: () => { show(cur + d); restart(); } }, icon(ic, { size: 14 }));
+  const box = h("div", { class: "bn" }, slides, arrow(-1, "back", "Banner anterior"), arrow(1, "arrow", "Próximo banner"));
+  for (const [ev, v] of [["pointerenter", true], ["pointerleave", false], ["focusin", true], ["focusout", false]])
+    box.addEventListener(ev, () => (paused = v));
+  box.addEventListener("pointerdown", (e) => { if (!e.target.closest(".bn-arrow")) { x0 = e.clientX; moved = false; } });
+  const end = (e) => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0; x0 = null;
+    if (Math.abs(dx) > 40) { moved = true; show(cur + (dx < 0 ? 1 : -1)); restart(); }
+  };
+  box.addEventListener("pointerup", end);
+  box.addEventListener("pointercancel", () => (x0 = null));
+  box.addEventListener("click", (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+  restart();
   return box;
 }
 // Descrição recolhida (~7 linhas) com "Ver mais / Ver menos"; o botão só aparece se houver o que expandir.
@@ -1372,7 +1414,7 @@ export async function product(slug) {
         ),
       ),
     );
-  youMayLike(p);
+    youMayLike(p);
   } catch (e) {
     setPage("Produto não encontrado", { noindex: true });
     mount(

@@ -130,7 +130,10 @@ async function listProducts(ctx, _p, url) {
   if (q.get("new") === "1") f.is_new = "eq.true";
   if (q.get("upsell") === "1") f.is_upsell = "eq.true";
   if (q.get("bestseller") === "1") f.is_bestseller = "eq.true";
-  if (q.get("promo") === "1") f.promo_active_cents = "not.is.null";
+  if (q.get("promo") === "1") {
+    f.promo_active_cents = "not.is.null";
+    f.promo_ends_at = "not.is.null"; // só promoções com data de término
+  }
   const page = Math.max(
       1,
       int(q.get("page") || 1, "page", { min: 1, max: 1000 }),

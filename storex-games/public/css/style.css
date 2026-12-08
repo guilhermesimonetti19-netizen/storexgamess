@@ -3400,3 +3400,12 @@ tr:last-child td {
   .logo-txt b { font-size: 1.05rem; }
   .logo-txt small { font-size: 0.7rem; }
 }
+/* promo: temporizador no card */
+.pc-timer{position:absolute;top:10px;right:10px;display:flex;align-items:center;gap:4px;padding:3px 8px;border-radius:99px;background:rgba(0,0,0,.72);border:1px solid var(--gold);color:var(--gold);font:700 .68rem var(--font);font-variant-numeric:tabular-nums;backdrop-filter:blur(6px)}
+/* banner: setas discretas + arrastar */
+.bn{touch-action:pan-y;user-select:none}
+.bn-arrow{position:absolute;top:50%;z-index:3;width:26px;height:26px;margin-top:-13px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;cursor:pointer;opacity:0;transition:opacity .25s}
+.bn-arrow.prev{left:8px}.bn-arrow.next{right:8px}
+.bn:hover .bn-arrow,.bn:focus-within .bn-arrow{opacity:.75}
+.bn .bn-arrow:hover{opacity:1;background:rgba(0,0,0,.7)}
+@media (hover:none){.bn-arrow{display:none}}
