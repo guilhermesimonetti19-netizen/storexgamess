@@ -3409,3 +3409,4 @@ tr:last-child td {
 .bn:hover .bn-arrow,.bn:focus-within .bn-arrow{opacity:.75}
 .bn .bn-arrow:hover{opacity:1;background:rgba(0,0,0,.7)}
 @media (hover:none){.bn-arrow{display:none}}
+.tm-inline{display:flex;width:fit-content;align-items:center;gap:5px;margin-top:2px;color:var(--gold);font:600 .78rem var(--font);font-variant-numeric:tabular-nums;opacity:.9}

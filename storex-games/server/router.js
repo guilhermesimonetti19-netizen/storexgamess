@@ -149,7 +149,7 @@ async function listProducts(ctx, _p, url) {
     offset: (page - 1) * size,
     count: true,
     select:
-      "id,slug,name,short_description,platform,category_slug,category_name,price_cents,promo_active_cents,effective_price_cents,track_stock,stock,max_per_order,in_stock,is_featured,is_new,image_path,xbox_versions",
+      "id,slug,name,short_description,platform,category_slug,category_name,price_cents,promo_active_cents,effective_price_cents,track_stock,stock,max_per_order,in_stock,is_featured,is_new,image_path,xbox_versions,promo_ends_at",
   });
   return json({
     items: rows.map((r) => pubProduct(ctx.env, r)),

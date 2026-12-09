@@ -55,22 +55,27 @@ const fmtLeft = (ms) => {
   const hh = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
   return d > 0 ? `${d}d ${p(hh)}h` : `${p(hh)}:${p(m)}:${p(s % 60)}`;
 };
+const fmtFull = (ms) => {
+  const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), p = (n) => String(n).padStart(2, "0");
+  return `${d > 0 ? d + "d " : ""}${p(Math.floor((s % 86400) / 3600))}h ${p(Math.floor((s % 3600) / 60))}m ${p(s % 60)}s`;
+};
 let timerId;
 function tickTimers() {
   const now = Date.now();
   document.querySelectorAll("[data-end]").forEach((e) => {
     const ms = Date.parse(e.dataset.end) - now;
-    if (ms <= 0) e.closest(".pc-timer")?.remove();
-    else e.textContent = fmtLeft(ms);
+    if (ms <= 0) e.closest(".pc-timer,.tm-inline")?.remove();
+    else e.textContent = (e.dataset.full ? fmtFull : fmtLeft)(ms);
   });
 }
-const promoTimer = (iso) => {
+const promoTimer = (iso, full) => {
   timerId ||= setInterval(tickTimers, 1000);
+  const ms = Math.max(0, Date.parse(iso) - Date.now());
   return h(
     "span",
-    { class: "pc-timer", title: "Promoção por tempo limitado" },
-    icon("clock", { size: 12 }),
-    h("span", { "data-end": iso }, fmtLeft(Math.max(0, Date.parse(iso) - Date.now()))),
+    { class: full ? "tm-inline" : "pc-timer", title: "Promoção por tempo limitado" },
+    icon("clock", { size: full ? 13 : 12 }),
+    h("span", { "data-end": iso, "data-full": full ? "1" : null }, (full ? fmtFull : fmtLeft)(ms)),
   );
 };
 export const productCard = (p) => {
@@ -1189,7 +1194,7 @@ const BANNERS = [
 ];
 function bannerCarousel() {
   const slides = BANNERS.map(([src, href, alt], i) =>
-      a(href, { class: "bn-slide" + (i ? "" : " on"), draggable: "false", tabindex: i ? "-1" : null, "aria-hidden": i ? "true" : null },
+    a(href, { class: "bn-slide" + (i ? "" : " on"), tabindex: i ? "-1" : null, "aria-hidden": i ? "true" : null },
       h("img", { src, alt, width: 1000, height: 549, decoding: "async", draggable: "false", fetchpriority: i ? null : "high" })));
   let cur = 0, paused = false, timer, moved = false, x0 = null;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1204,7 +1209,7 @@ function bannerCarousel() {
     timer = setInterval(() => {
       if (!box.isConnected) return clearInterval(timer);
       if (!paused && !document.hidden) show(cur + 1);
-    }, 3000);
+    }, 4000);
   };
   const arrow = (d, ic, label) =>
     h("button", { class: "bn-arrow " + (d < 0 ? "prev" : "next"), type: "button", "aria-label": label,
@@ -1350,6 +1355,7 @@ export async function product(slug) {
               p.category_name,
             ),
           priceBlock(p),
+          p.promo_active_cents && p.promo_ends_at && promoTimer(p.promo_ends_at, true),
           cfg
             .filter((c) => c.unit === p.effective_price_cents)
             .map((c) =>
@@ -1586,6 +1592,7 @@ export async function cart() {
                 {},
                 a("/produto/" + l.p.slug, {}, l.p.name),
                 priceBlock(l.p),
+                l.p.promo_active_cents && l.p.promo_ends_at && promoTimer(l.p.promo_ends_at, true),
               ),
               max > 1
                 ? h(
